@@ -1,1 +1,0 @@
-# TBDY-2018-Betonarme
