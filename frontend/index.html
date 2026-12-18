@@ -1,0 +1,105 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>TBDY 2018 &amp; TS 500 — Betonarme Çizim Uygulaması</title>
+  <link rel="stylesheet" href="/static/css/styles.css?v=7" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">TBDY 2018</span>
+      <div class="brand-text">
+        <h1>Betonarme CAD Stüdyosu</h1>
+        <span class="brand-sub">TS 500 &amp; TBDY 2018 Vektörel Çizim Motoru</span>
+      </div>
+    </div>
+
+    <nav class="element-tabs" role="tablist" aria-label="Yapı Elemanları">
+      <button class="tab-btn active" data-element="beam" role="tab" aria-selected="true">Kiriş</button>
+      <button class="tab-btn" data-element="column" role="tab" aria-selected="false">Kolon</button>
+      <button class="tab-btn" data-element="slab" role="tab" aria-selected="false">Döşeme</button>
+      <button class="tab-btn" data-element="shear_wall" role="tab" aria-selected="false">Perde</button>
+      <button class="tab-btn" data-element="stair" role="tab" aria-selected="false">Merdiven</button>
+    </nav>
+
+    <div class="export-actions">
+      <button id="btn-export-pdf" class="btn btn-pdf" type="button" title="A4 yatay vektörel pafta indir">
+        PDF İndir
+      </button>
+      <button id="btn-export-dxf" class="btn btn-dxf" type="button" title="6 standart katmanlı AutoCAD DXF indir">
+        DXF İndir
+      </button>
+      <button id="btn-export-dwg" class="btn btn-dwg" type="button" disabled title="ODA File Converter kontrol ediliyor...">
+        DWG İndir
+      </button>
+    </div>
+  </header>
+
+  <div class="mobile-view-switch" role="tablist" aria-label="Mobil Görünüm">
+    <button id="btn-mobile-drawing" class="mobile-switch-btn active" type="button">Canlı Çizim</button>
+    <button id="btn-mobile-inputs" class="mobile-switch-btn" type="button">Girdiler &amp; TBDY</button>
+  </div>
+
+  <main class="workspace mobile-show-drawing" id="workspace">
+    <aside class="sidebar">
+      <section class="panel-section form-section">
+        <div class="section-header">
+          <h2 id="form-title">Kiriş Girdileri</h2>
+          <button id="btn-reset-defaults" class="btn-ghost" type="button">Varsayılan</button>
+        </div>
+        <form id="element-form" class="param-form" novalidate></form>
+      </section>
+
+      <section class="panel-section compliance-section" aria-live="polite">
+        <div class="section-header">
+          <h2>TBDY 2018 &amp; TS 500 Uygunluk</h2>
+          <span id="compliance-overall-badge" class="status-pill status-pass">UYGUN</span>
+        </div>
+        <div id="compliance-summary-bar" class="compliance-counters"></div>
+        <div id="compliance-list" class="compliance-list"></div>
+      </section>
+    </aside>
+
+    <section class="viewport-area">
+      <div class="viewport-toolbar">
+        <div class="layer-toggles" id="layer-toggles" aria-label="CAD Katmanları">
+          <button class="layer-chip active" data-layer="BETON" type="button"><span class="dot dot-beton"></span>BETON</button>
+          <button class="layer-chip active" data-layer="DONATI_BOYUNA" type="button"><span class="dot dot-boyuna"></span>DONATI_BOYUNA</button>
+          <button class="layer-chip active" data-layer="ETRIYE_CIROZ" type="button"><span class="dot dot-etriye"></span>ETRIYE_CIROZ</button>
+          <button class="layer-chip active" data-layer="OLCU" type="button"><span class="dot dot-olcu"></span>OLCU</button>
+          <button class="layer-chip active" data-layer="YAZI_ANTET" type="button"><span class="dot dot-yazi"></span>YAZI_ANTET</button>
+          <button class="layer-chip active" data-layer="AKS" type="button"><span class="dot dot-aks"></span>AKS</button>
+        </div>
+
+        <div class="viewer-controls">
+          <button id="btn-theme-toggle" class="tool-btn" type="button" title="CAD koyu / PDF açık önizleme geçişi">CAD Koyu</button>
+          <button id="btn-zoom-out" class="tool-btn" type="button" title="Uzaklaştır">−</button>
+          <span id="zoom-readout" class="zoom-readout">100%</span>
+          <button id="btn-zoom-in" class="tool-btn" type="button" title="Yakınlaştır">+</button>
+          <button id="btn-zoom-fit" class="tool-btn" type="button" title="Görünümü sıfırla">Sığdır</button>
+        </div>
+      </div>
+
+      <div id="svg-viewport" class="svg-viewport" tabindex="0">
+        <div id="svg-stage" class="svg-stage"></div>
+        <div id="viewport-loading" class="viewport-loading hidden">Çizim güncelleniyor…</div>
+      </div>
+
+      <footer class="statusbar">
+        <span id="status-summary">Hazır</span>
+        <span id="status-oda" class="status-muted">ODA kontrol ediliyor…</span>
+      </footer>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script type="module" src="/static/js/app.js?v=7"></script>
+</body>
+</html>
+
