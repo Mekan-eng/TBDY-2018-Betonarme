@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>TBDY 2018 &amp; TS 500 — Betonarme Çizim Uygulaması</title>
-  <link rel="stylesheet" href="/static/css/styles.css?v=7" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=8" />
 </head>
 <body>
   <header class="topbar">
@@ -28,6 +28,9 @@
     </nav>
 
     <div class="export-actions">
+      <button id="btn-export-report-pdf" class="btn btn-report" type="button" title="Öğrenciler için A4 dikey adım adım hesap raporu indir">
+        Rapor PDF
+      </button>
       <button id="btn-export-pdf" class="btn btn-pdf" type="button" title="A4 yatay vektörel pafta indir">
         PDF İndir
       </button>
@@ -41,8 +44,9 @@
   </header>
 
   <div class="mobile-view-switch" role="tablist" aria-label="Mobil Görünüm">
-    <button id="btn-mobile-drawing" class="mobile-switch-btn active" type="button">Canlı Çizim</button>
-    <button id="btn-mobile-inputs" class="mobile-switch-btn" type="button">Girdiler &amp; TBDY</button>
+    <button id="btn-mobile-drawing" class="mobile-switch-btn active" type="button">Çizim</button>
+    <button id="btn-mobile-calc" class="mobile-switch-btn" type="button">Hesap Adımları</button>
+    <button id="btn-mobile-inputs" class="mobile-switch-btn" type="button">Girdiler</button>
   </div>
 
   <main class="workspace mobile-show-drawing" id="workspace">
@@ -66,7 +70,16 @@
     </aside>
 
     <section class="viewport-area">
-      <div class="viewport-toolbar">
+      <div class="right-mode-bar" role="tablist" aria-label="Sağ Panel Görünümü">
+        <button id="btn-view-drawing" class="mode-tab-btn active" type="button" role="tab" aria-selected="true">
+          Canlı Çizim (CAD)
+        </button>
+        <button id="btn-view-calc" class="mode-tab-btn" type="button" role="tab" aria-selected="false">
+          Adım Adım Hesap (Öğrenci Modu)
+        </button>
+      </div>
+
+      <div class="viewport-toolbar" id="cad-toolbar">
         <div class="layer-toggles" id="layer-toggles" aria-label="CAD Katmanları">
           <button class="layer-chip active" data-layer="BETON" type="button"><span class="dot dot-beton"></span>BETON</button>
           <button class="layer-chip active" data-layer="DONATI_BOYUNA" type="button"><span class="dot dot-boyuna"></span>DONATI_BOYUNA</button>
@@ -90,6 +103,8 @@
         <div id="viewport-loading" class="viewport-loading hidden">Çizim güncelleniyor…</div>
       </div>
 
+      <div id="calc-steps-view" class="calc-steps-view hidden" aria-live="polite"></div>
+
       <footer class="statusbar">
         <span id="status-summary">Hazır</span>
         <span id="status-oda" class="status-muted">ODA kontrol ediliyor…</span>
@@ -99,7 +114,7 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script type="module" src="/static/js/app.js?v=7"></script>
+  <script type="module" src="/static/js/app.js?v=8"></script>
 </body>
 </html>
 

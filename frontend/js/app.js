@@ -2,9 +2,9 @@
  * Ana ön yüz denetleyicisi: 5 sekme, debounced canlı önizleme, PDF/DXF/DWG dışa aktarım.
  */
 
-import { ELEMENT_SCHEMAS, getDefaultValues, renderElementForm } from "./forms.js?v=7";
-import { renderCompliance } from "./compliance.js?v=7";
-import { SvgViewer } from "./viewer.js?v=7";
+import { ELEMENT_SCHEMAS, getDefaultValues, renderElementForm } from "./forms.js?v=8";
+import { renderCalculationSteps, renderCompliance } from "./compliance.js?v=8";
+import { SvgViewer } from "./viewer.js?v=8";
 
 const state = {
   activeElement: "beam",
@@ -24,11 +24,17 @@ const formTitleEl = document.getElementById("form-title");
 const loadingEl = document.getElementById("viewport-loading");
 const statusSummaryEl = document.getElementById("status-summary");
 const statusOdaEl = document.getElementById("status-oda");
+const btnReportPdf = document.getElementById("btn-export-report-pdf");
 const btnPdf = document.getElementById("btn-export-pdf");
 const btnDxf = document.getElementById("btn-export-dxf");
 const btnDwg = document.getElementById("btn-export-dwg");
 const btnTheme = document.getElementById("btn-theme-toggle");
 const toastEl = document.getElementById("toast");
+const cadToolbarEl = document.getElementById("cad-toolbar");
+const svgViewportEl = document.getElementById("svg-viewport");
+const calcStepsViewEl = document.getElementById("calc-steps-view");
+const btnViewDrawing = document.getElementById("btn-view-drawing");
+const btnViewCalc = document.getElementById("btn-view-calc");
 
 const viewer = new SvgViewer(
   document.getElementById("svg-viewport"),
@@ -119,6 +125,12 @@ async function requestPreview() {
     if (reqId !== previewSeq) return;
     viewer.setSvg(data.svg);
     renderCompliance(data.compliance);
+    renderCalculationSteps(
+      calcStepsViewEl,
+      data.compliance,
+      data.section_summary,
+      ELEMENT_SCHEMAS[state.activeElement].title,
+    );
     statusSummaryEl.textContent = `${ELEMENT_SCHEMAS[state.activeElement].title} | ${data.section_summary} | ${data.compliance.summary_tr}`;
   } catch (err) {
     if (err.name === "AbortError") return;
@@ -141,7 +153,7 @@ async function exportFile(format) {
     showToast(`Dışa aktarmadan önce düzeltin: ${invalidFields.values().next().value}`, 3500);
     return;
   }
-  const btnMap = { pdf: btnPdf, dxf: btnDxf, dwg: btnDwg };
+  const btnMap = { "report-pdf": btnReportPdf, pdf: btnPdf, dxf: btnDxf, dwg: btnDwg };
   const btn = btnMap[format];
   const prevText = btn.textContent;
   btn.disabled = true;
@@ -244,25 +256,51 @@ btnTheme.addEventListener("click", () => {
   requestPreview();
 });
 
+if (btnReportPdf) btnReportPdf.addEventListener("click", () => exportFile("report-pdf"));
 btnPdf.addEventListener("click", () => exportFile("pdf"));
 btnDxf.addEventListener("click", () => exportFile("dxf"));
 btnDwg.addEventListener("click", () => exportFile("dwg"));
 
-// Mobil görünüm geçişi (Canlı Çizim <-> Girdiler & TBDY)
+// Sağ panel görünüm geçişi (Canlı Çizim <-> Adım Adım Hesap)
+function setRightMode(mode) {
+  const showCalc = mode === "calc";
+  if (cadToolbarEl) cadToolbarEl.classList.toggle("hidden", showCalc);
+  if (svgViewportEl) svgViewportEl.classList.toggle("hidden", showCalc);
+  if (calcStepsViewEl) calcStepsViewEl.classList.toggle("hidden", !showCalc);
+  if (btnViewDrawing) {
+    btnViewDrawing.classList.toggle("active", !showCalc);
+    btnViewDrawing.setAttribute("aria-selected", String(!showCalc));
+  }
+  if (btnViewCalc) {
+    btnViewCalc.classList.toggle("active", showCalc);
+    btnViewCalc.setAttribute("aria-selected", String(showCalc));
+  }
+}
+
+if (btnViewDrawing) btnViewDrawing.addEventListener("click", () => setRightMode("drawing"));
+if (btnViewCalc) btnViewCalc.addEventListener("click", () => setRightMode("calc"));
+
+// Mobil görünüm geçişi (Çizim <-> Hesap Adımları <-> Girdiler)
 const workspaceEl = document.getElementById("workspace");
 const btnMobileDrawing = document.getElementById("btn-mobile-drawing");
+const btnMobileCalc = document.getElementById("btn-mobile-calc");
 const btnMobileInputs = document.getElementById("btn-mobile-inputs");
 
 function setMobileView(view) {
   if (!workspaceEl) return;
-  const showDrawing = view === "drawing";
-  workspaceEl.classList.toggle("mobile-show-drawing", showDrawing);
-  workspaceEl.classList.toggle("mobile-show-inputs", !showDrawing);
-  if (btnMobileDrawing) btnMobileDrawing.classList.toggle("active", showDrawing);
-  if (btnMobileInputs) btnMobileInputs.classList.toggle("active", !showDrawing);
+  const showInputs = view === "inputs";
+  workspaceEl.classList.toggle("mobile-show-drawing", !showInputs);
+  workspaceEl.classList.toggle("mobile-show-inputs", showInputs);
+  if (!showInputs) {
+    setRightMode(view === "calc" ? "calc" : "drawing");
+  }
+  if (btnMobileDrawing) btnMobileDrawing.classList.toggle("active", view === "drawing");
+  if (btnMobileCalc) btnMobileCalc.classList.toggle("active", view === "calc");
+  if (btnMobileInputs) btnMobileInputs.classList.toggle("active", view === "inputs");
 }
 
 if (btnMobileDrawing) btnMobileDrawing.addEventListener("click", () => setMobileView("drawing"));
+if (btnMobileCalc) btnMobileCalc.addEventListener("click", () => setMobileView("calc"));
 if (btnMobileInputs) btnMobileInputs.addEventListener("click", () => setMobileView("inputs"));
 
 // Başlangıç yüklemesi

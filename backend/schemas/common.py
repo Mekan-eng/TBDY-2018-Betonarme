@@ -28,6 +28,9 @@ class ComplianceItemOut(BaseModel):
     limit: str
     status: Literal["PASS", "WARN", "FAIL"]
     message: str
+    formula: str = ""
+    steps: List[str] = Field(default_factory=list)
+    tip: str = ""
 
 
 class ComplianceReportOut(BaseModel):

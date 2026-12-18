@@ -145,6 +145,11 @@ html, body {
   cursor: not-allowed;
 }
 
+.btn-report {
+  background: #4338ca;
+  border-color: #6366f1;
+}
+
 .btn-pdf {
   background: #b91c1c;
   border-color: var(--pdf-red);
@@ -404,6 +409,252 @@ html, body {
   line-height: 1.35;
 }
 
+.compliance-details {
+  margin-top: 6px;
+  border-top: 1px dashed var(--border);
+  padding-top: 5px;
+}
+
+.compliance-details summary {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+  user-select: none;
+}
+
+.compliance-details-body {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.inline-formula {
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #bae6fd;
+}
+
+.inline-steps {
+  padding-left: 16px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.inline-tip {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* Sağ Panel Üst Mod Seçici (Canlı Çizim | Adım Adım Hesap) */
+.right-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #0b1220;
+  border-bottom: 1px solid var(--border);
+}
+
+.mode-tab-btn {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mode-tab-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.mode-tab-btn.active {
+  background: var(--accent-strong);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
+/* Sağ Panel — Adım Adım Hesap (Öğrenci Modu) */
+.calc-steps-view {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 28px;
+  background: #080e1c;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.calc-header-card {
+  background: linear-gradient(135deg, #0f1b33, #132240);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.calc-kicker {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.05em;
+  margin-bottom: 3px;
+}
+
+.calc-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.calc-subtitle {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.calc-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.calc-count-note {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.calc-steps-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.step-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--pass-fg);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.step-card.WARN { border-left-color: var(--warn-fg); }
+.step-card.FAIL { border-left-color: var(--fail-fg); }
+
+.step-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.step-card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-num {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--accent);
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.step-card-title {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.step-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.05em;
+  margin-bottom: 2px;
+}
+
+.step-formula {
+  background: rgba(2, 132, 199, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+
+.step-formula-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #e0f2fe;
+}
+
+.step-list {
+  padding-left: 18px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.45;
+}
+
+.step-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.step-tip {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  background: rgba(250, 204, 21, 0.06);
+  border-left: 2px solid rgba(250, 204, 21, 0.55);
+  padding: 6px 9px;
+  border-radius: 0 5px 5px 0;
+  line-height: 1.4;
+}
+
 /* Sağ Panel — Canlı Vektörel SVG Viewport */
 .viewport-area {
   display: flex;
@@ -627,11 +878,19 @@ html, body {
   .mobile-view-switch {
     flex-shrink: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr 1fr 1fr;
     gap: 6px;
     padding: 6px 10px;
     background: var(--bg-panel);
     border-bottom: 1px solid var(--border);
+  }
+
+  .right-mode-bar {
+    display: none;
+  }
+
+  .step-compare {
+    grid-template-columns: 1fr;
   }
 
   .mobile-switch-btn {

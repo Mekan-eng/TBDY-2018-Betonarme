@@ -20,6 +20,7 @@ from core.dxf_engine import (
 )
 from core.elements import ELEMENT_BUILDERS, get_element_builder
 from core.pdf_engine import render_pdf_bytes
+from core.report_pdf_engine import render_calculation_report_pdf
 
 router = APIRouter(prefix="/api", tags=["Dışa Aktarım"])
 
@@ -49,6 +50,21 @@ def export_pdf(element_type: str, payload: Dict[str, Any] = Body(default_factory
     scene, _ = builder.generate(validated)
     pdf_bytes = render_pdf_bytes(scene)
     fname = _safe_filename(f"{scene.title_block.element_code}_{element_type}", element_type)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}.pdf"'},
+    )
+
+
+@router.post("/export/{element_type}/report-pdf")
+def export_report_pdf(element_type: str, payload: Dict[str, Any] = Body(default_factory=dict)) -> Response:
+    """Öğrenciler için A4 dikey, formüllü ve adım adım çözümlü hesap raporu PDF indirir."""
+    validated = validate_element_payload(element_type, payload)
+    builder = get_element_builder(element_type)
+    scene, report = builder.generate(validated)
+    pdf_bytes = render_calculation_report_pdf(scene, report, validated)
+    fname = _safe_filename(f"{scene.title_block.element_code}_{element_type}_hesap_raporu", f"{element_type}_rapor")
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
