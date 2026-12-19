@@ -7,9 +7,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <title>TBDY 2018 &amp; TS 500 — Betonarme Çizim Uygulaması</title>
-  <link rel="stylesheet" href="/static/css/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=9" />
 </head>
 <body>
+  <div id="access-banner" class="access-banner hidden" role="status" aria-live="polite">
+    <span id="access-banner-text"></span>
+    <a id="access-admin-logout" class="access-logout-link hidden" href="/admin-logout">Yönetici Çıkışı</a>
+  </div>
   <header class="topbar">
     <div class="brand">
       <span class="brand-badge">TBDY 2018</span>
@@ -114,7 +118,7 @@
 
   <div id="toast" class="toast hidden" role="status"></div>
 
-  <script type="module" src="/static/js/app.js?v=8"></script>
+  <script type="module" src="/static/js/app.js?v=9"></script>
 </body>
 </html>
 

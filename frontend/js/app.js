@@ -35,6 +35,9 @@ const svgViewportEl = document.getElementById("svg-viewport");
 const calcStepsViewEl = document.getElementById("calc-steps-view");
 const btnViewDrawing = document.getElementById("btn-view-drawing");
 const btnViewCalc = document.getElementById("btn-view-calc");
+const accessBannerEl = document.getElementById("access-banner");
+const accessBannerTextEl = document.getElementById("access-banner-text");
+const accessAdminLogoutEl = document.getElementById("access-admin-logout");
 
 const viewer = new SvgViewer(
   document.getElementById("svg-viewport"),
@@ -46,7 +49,85 @@ let previewTimer = null;
 let toastTimer = null;
 let previewAbortController = null;
 let previewSeq = 0;
+let accessCountdownTimer = null;
 const invalidFields = new Map();
+
+function formatRemainingTr(totalSeconds) {
+  const sec = Math.max(0, Math.floor(totalSeconds));
+  const days = Math.floor(sec / 86400);
+  const hours = Math.floor((sec % 86400) / 3600);
+  const minutes = Math.floor((sec % 3600) / 60);
+  const seconds = sec % 60;
+  if (days > 0) {
+    return `${days} gün ${hours} saat ${minutes} dk`;
+  }
+  if (hours > 0) {
+    return `${hours} saat ${minutes} dk`;
+  }
+  if (minutes > 0) {
+    return `${minutes} dk ${seconds} sn`;
+  }
+  return `${seconds} sn`;
+}
+
+async function fetchAccessStatus() {
+  if (!accessBannerEl || !accessBannerTextEl) return;
+  try {
+    const res = await fetch("/api/system/access-status");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.enabled && !data.is_admin && !data.is_unlimited) {
+      accessBannerEl.classList.add("hidden");
+      document.body.classList.remove("has-access-banner");
+      return;
+    }
+
+    accessBannerEl.classList.remove("hidden");
+    document.body.classList.add("has-access-banner");
+
+    if (data.is_admin) {
+      accessBannerEl.classList.add("access-admin");
+      accessBannerEl.classList.remove("access-warning");
+      if (accessAdminLogoutEl) accessAdminLogoutEl.classList.remove("hidden");
+      if (data.enabled && data.expires_at_display) {
+        const stateText = data.remaining_seconds === 0
+          ? `Öğrenci erişimi sona erdi (${data.expires_at_display})`
+          : `Öğrenci erişimi bitiş: ${data.expires_at_display}`;
+        accessBannerTextEl.textContent = `Yönetici Modu Aktif — ${stateText}`;
+      } else {
+        accessBannerTextEl.textContent = "Yönetici Modu Aktif";
+      }
+      return;
+    }
+
+    if (data.is_unlimited) {
+      accessBannerEl.classList.add("access-admin");
+      accessBannerEl.classList.remove("access-warning");
+      if (accessAdminLogoutEl) accessAdminLogoutEl.classList.add("hidden");
+      accessBannerTextEl.textContent = "Süresiz Erişim Aktif";
+      return;
+    }
+
+    if (accessAdminLogoutEl) accessAdminLogoutEl.classList.add("hidden");
+    let remaining = Number(data.remaining_seconds ?? 0);
+    const updateBanner = () => {
+      if (remaining <= 0) {
+        clearInterval(accessCountdownTimer);
+        window.location.reload();
+        return;
+      }
+      accessBannerEl.classList.toggle("access-warning", remaining <= 7200);
+      const endPart = data.expires_at_display ? ` (Bitiş: ${data.expires_at_display})` : "";
+      accessBannerTextEl.textContent = `Paylaşım süresi kalan: ${formatRemainingTr(remaining)}${endPart}`;
+      remaining -= 1;
+    };
+    updateBanner();
+    clearInterval(accessCountdownTimer);
+    accessCountdownTimer = setInterval(updateBanner, 1000);
+  } catch {
+    // Bağlantı yoksa şeridi sessizce gizle
+  }
+}
 
 function formatApiError(errBody, fallbackStatus) {
   if (!errBody || !errBody.detail) {
@@ -118,6 +199,10 @@ async function requestPreview() {
       signal: previewAbortController.signal,
     });
     if (!res.ok) {
+      if (res.status === 403) {
+        window.location.reload();
+        return;
+      }
       const err = await res.json().catch(() => ({}));
       throw new Error(formatApiError(err, res.status));
     }
@@ -166,6 +251,10 @@ async function exportFile(format) {
       body: JSON.stringify(getActivePayload()),
     });
     if (!res.ok) {
+      if (res.status === 403) {
+        window.location.reload();
+        return;
+      }
       const err = await res.json().catch(() => ({}));
       throw new Error(formatApiError(err, res.status));
     }
@@ -304,6 +393,7 @@ if (btnMobileCalc) btnMobileCalc.addEventListener("click", () => setMobileView("
 if (btnMobileInputs) btnMobileInputs.addEventListener("click", () => setMobileView("inputs"));
 
 // Başlangıç yüklemesi
+fetchAccessStatus();
 fetchCapabilities();
 switchElement("beam");
 

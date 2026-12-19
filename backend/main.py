@@ -4,16 +4,35 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from backend.access_control import (
+    ADMIN_COOKIE_NAME,
+    UNLIMITED_COOKIE_NAME,
+    get_access_status,
+    render_expired_html,
+    verify_admin_key,
+    verify_unlimited_key,
+)
 from backend.routers.export import router as export_router
 from backend.routers.preview import router as preview_router
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT_DIR / "frontend"
+
+_ACCESS_EXEMPT_PATHS = {
+    "/health",
+    "/api/system/access-status",
+    "/api/system/access-login",
+    "/api/system/access-logout",
+    "/api/system/admin-login",
+    "/api/system/admin-logout",
+    "/access-logout",
+    "/admin-logout",
+}
 
 app = FastAPI(
     title="TBDY 2018 & TS 500 Betonarme Çizim Uygulaması",
@@ -28,6 +47,55 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+def _set_auth_cookie(response: Response, cookie_name: str, key: str, request: Request, days: int = 30) -> None:
+    is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+    response.set_cookie(
+        key=cookie_name,
+        value=key.strip(),
+        max_age=60 * 60 * 24 * days,
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+    )
+
+
+@app.middleware("http")
+async def access_expiration_middleware(request: Request, call_next):
+    path = request.url.path
+
+    # Tarayıcıdan /?admin_key=... veya /?access_key=... ile girilirse çerezi kaydedip adresi temizle
+    query_admin_key = request.query_params.get("admin_key")
+    if request.method == "GET" and path == "/" and query_admin_key and verify_admin_key(query_admin_key):
+        resp = RedirectResponse(url="/", status_code=302)
+        _set_auth_cookie(resp, ADMIN_COOKIE_NAME, query_admin_key, request, days=30)
+        return resp
+
+    query_access_key = request.query_params.get("access_key")
+    if request.method == "GET" and path == "/" and query_access_key and verify_unlimited_key(query_access_key):
+        resp = RedirectResponse(url="/", status_code=302)
+        _set_auth_cookie(resp, UNLIMITED_COOKIE_NAME, query_access_key, request, days=365)
+        return resp
+
+    if path in _ACCESS_EXEMPT_PATHS or path.startswith("/static/"):
+        return await call_next(request)
+
+    status = get_access_status(request)
+    if status.expired:
+        if path.startswith("/api/"):
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "detail": status.message,
+                    "expired": True,
+                    "expires_at": status.to_dict()["expires_at"],
+                },
+            )
+        return HTMLResponse(content=render_expired_html(status), status_code=403)
+
+    return await call_next(request)
+
+
 app.include_router(preview_router)
 app.include_router(export_router)
 
@@ -38,6 +106,62 @@ if FRONTEND_DIR.is_dir():
 @app.get("/", include_in_schema=False)
 def serve_index() -> FileResponse:
     return FileResponse(FRONTEND_DIR / "index.html")
+
+
+@app.get("/api/system/access-status", tags=["Sistem"])
+def access_status(request: Request) -> dict:
+    """Paylaşım süresi ve yönetici oturumu bilgisini döndürür."""
+    return get_access_status(request).to_dict()
+
+
+@app.post("/api/system/access-login", tags=["Sistem"])
+def access_login(request: Request, payload: dict = Body(default_factory=dict)) -> JSONResponse:
+    """Seçili öğrenciler için süresiz erişim kodunu doğrular ve çerez yazar."""
+    key = str(payload.get("key", "")).strip()
+    if not verify_unlimited_key(key):
+        raise HTTPException(status_code=401, detail="Geçersiz erişim kodu.")
+    resp = JSONResponse({"ok": True, "is_unlimited": True})
+    _set_auth_cookie(resp, UNLIMITED_COOKIE_NAME, key, request, days=365)
+    return resp
+
+
+@app.post("/api/system/access-logout", tags=["Sistem"])
+def access_logout_api() -> JSONResponse:
+    resp = JSONResponse({"ok": True, "is_unlimited": False})
+    resp.delete_cookie(UNLIMITED_COOKIE_NAME)
+    return resp
+
+
+@app.get("/access-logout", include_in_schema=False)
+def access_logout_page() -> RedirectResponse:
+    resp = RedirectResponse(url="/", status_code=302)
+    resp.delete_cookie(UNLIMITED_COOKIE_NAME)
+    return resp
+
+
+@app.post("/api/system/admin-login", tags=["Sistem"])
+def admin_login(request: Request, payload: dict = Body(default_factory=dict)) -> JSONResponse:
+    """Yönetici şifresini doğrular ve tarayıcıya güvenli erişim çerezi yazar."""
+    key = str(payload.get("key", "")).strip()
+    if not verify_admin_key(key):
+        raise HTTPException(status_code=401, detail="Geçersiz yönetici şifresi.")
+    resp = JSONResponse({"ok": True, "is_admin": True})
+    _set_auth_cookie(resp, ADMIN_COOKIE_NAME, key, request, days=30)
+    return resp
+
+
+@app.post("/api/system/admin-logout", tags=["Sistem"])
+def admin_logout_api() -> JSONResponse:
+    resp = JSONResponse({"ok": True, "is_admin": False})
+    resp.delete_cookie(ADMIN_COOKIE_NAME)
+    return resp
+
+
+@app.get("/admin-logout", include_in_schema=False)
+def admin_logout_page() -> RedirectResponse:
+    resp = RedirectResponse(url="/", status_code=302)
+    resp.delete_cookie(ADMIN_COOKIE_NAME)
+    return resp
 
 
 @app.get("/health", tags=["Sistem"])

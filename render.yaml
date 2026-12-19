@@ -5,3 +5,12 @@ services:
     plan: free
     healthCheckPath: /health
     autoDeploy: true
+    envVars:
+      - key: ACCESS_EXPIRES_AT
+        sync: false
+      - key: ADMIN_ACCESS_KEY
+        sync: false
+      - key: UNLIMITED_ACCESS_KEYS
+        sync: false
+      - key: ACCESS_EXPIRED_MESSAGE
+        sync: false
