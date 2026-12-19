@@ -15,6 +15,7 @@ Ortam değişkenleri:
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import html
 import os
@@ -27,7 +28,9 @@ from fastapi import Request
 TR_TZ = timezone(timedelta(hours=3))
 ADMIN_COOKIE_NAME = "tbdy_admin_key"
 UNLIMITED_COOKIE_NAME = "tbdy_access_key"
+INVITE_COOKIE_NAME = "tbdy_invite_token"
 DEFAULT_EXPIRED_MESSAGE = "Bu uygulamanın paylaşım / kullanım süresi dolmuştur."
+_LOCKED_SENTINELS = {"locked", "kapali", "kapalı", "0", "closed"}
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,7 @@ class AccessStatus:
     expired: bool
     is_admin: bool
     is_unlimited: bool
+    is_invite: bool
     expires_at: datetime | None
     remaining_seconds: int | None
     message: str
@@ -49,6 +53,7 @@ class AccessStatus:
             "expired": self.expired,
             "is_admin": self.is_admin,
             "is_unlimited": self.is_unlimited,
+            "is_invite": self.is_invite,
             "expires_at": expires_tr.isoformat() if expires_tr else None,
             "expires_at_display": expires_tr.strftime("%d.%m.%Y %H:%M") if expires_tr else None,
             "remaining_seconds": self.remaining_seconds,
@@ -59,17 +64,27 @@ class AccessStatus:
 
 
 def parse_expires_at(raw: str | None) -> datetime | None:
-    """ISO-8601 veya 'YYYY-MM-DD HH:MM' tarihini timezone-aware datetime'a çevirir."""
+    """ISO-8601, 'YYYY-MM-DD HH:MM', 'DD.MM.YYYY HH:MM' veya 'locked' değerini UTC datetime'a çevirir."""
     if not raw:
         return None
     text = raw.strip()
     if not text:
         return None
+    if text.lower() in _LOCKED_SENTINELS:
+        return datetime(2000, 1, 1, tzinfo=timezone.utc)
     if text.endswith("Z") or text.endswith("z"):
         text = text[:-1] + "+00:00"
+    dt: datetime | None = None
     try:
         dt = datetime.fromisoformat(text)
     except ValueError:
+        for fmt in ("%d.%m.%Y %H:%M", "%d.%m.%Y %H:%M:%S", "%d.%m.%Y"):
+            try:
+                dt = datetime.strptime(text, fmt)
+                break
+            except ValueError:
+                continue
+    if dt is None:
         return None
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=TR_TZ)
@@ -138,14 +153,87 @@ def is_unlimited_request(request: Request) -> bool:
     return False
 
 
+def _sign_invite_exp(exp_ts: int, secret: str) -> str:
+    msg = f"tbdy-invite:{exp_ts}".encode("utf-8")
+    return hmac.new(secret.encode("utf-8"), msg, hashlib.sha256).hexdigest()[:32]
+
+
+def create_invite_token(hours: float = 48.0, now_utc: datetime | None = None) -> tuple[str, datetime]:
+    """ADMIN_ACCESS_KEY ile imzalanmış, belirtilen saat kadar geçerli davet kodu üretir."""
+    secret = get_admin_key()
+    if not secret:
+        raise ValueError("Davet linki üretmek için ADMIN_ACCESS_KEY tanımlı olmalıdır.")
+    now = now_utc or datetime.now(timezone.utc)
+    exp_dt = now + timedelta(hours=hours)
+    exp_ts = int(exp_dt.timestamp())
+    sig = _sign_invite_exp(exp_ts, secret)
+    return f"{exp_ts}.{sig}", datetime.fromtimestamp(exp_ts, tz=timezone.utc)
+
+
+def verify_invite_token(token: str | None, now_utc: datetime | None = None) -> datetime | None:
+    """İmzalı davet kodunu doğrular; geçerli ve süresi dolmamışsa bitiş UTC zamanını döndürür."""
+    secret = get_admin_key()
+    if not secret or not token or "." not in token:
+        return None
+    parts = token.strip().split(".", 1)
+    if len(parts) != 2:
+        return None
+    exp_str, sig = parts
+    try:
+        exp_ts = int(exp_str)
+    except ValueError:
+        return None
+    expected_sig = _sign_invite_exp(exp_ts, secret)
+    if not hmac.compare_digest(sig, expected_sig):
+        return None
+    exp_dt = datetime.fromtimestamp(exp_ts, tz=timezone.utc)
+    now = now_utc or datetime.now(timezone.utc)
+    if exp_dt <= now:
+        return None
+    return exp_dt
+
+
+def get_invite_expiry(request: Request, now_utc: datetime | None = None) -> datetime | None:
+    """İstekte geçerli imzalı davet çerezi, başlığı veya sorgu parametresi varsa bitiş zamanını döndürür."""
+    if not get_admin_key():
+        return None
+    for candidate in (
+        request.cookies.get(INVITE_COOKIE_NAME),
+        request.headers.get("X-Invite-Token"),
+        request.query_params.get("invite"),
+    ):
+        exp_dt = verify_invite_token(candidate, now_utc=now_utc)
+        if exp_dt is not None:
+            return exp_dt
+    return None
+
+
 def get_access_status(request: Request, now_utc: datetime | None = None) -> AccessStatus:
-    """Geçerli istek için süre sınırı, süresiz kod ve yönetici durumunu hesaplar."""
+    """Geçerli istek için süre sınırı, davet linki, süresiz kod ve yönetici durumunu hesaplar."""
+    now = now_utc or datetime.now(timezone.utc)
     expires_utc = parse_expires_at(os.environ.get("ACCESS_EXPIRES_AT"))
     admin_configured = bool(get_admin_key())
     unlimited_configured = bool(get_unlimited_keys())
     is_admin = is_admin_request(request)
     is_unlimited = is_unlimited_request(request)
+    invite_exp = get_invite_expiry(request, now_utc=now)
+    is_invite = invite_exp is not None
     message = os.environ.get("ACCESS_EXPIRED_MESSAGE", "").strip() or DEFAULT_EXPIRED_MESSAGE
+
+    if is_invite and not is_admin and not is_unlimited:
+        remaining = max(0, int((invite_exp - now).total_seconds()))
+        return AccessStatus(
+            enabled=True,
+            expired=False,
+            is_admin=False,
+            is_unlimited=False,
+            is_invite=True,
+            expires_at=invite_exp,
+            remaining_seconds=remaining,
+            message=message,
+            admin_configured=admin_configured,
+            unlimited_configured=unlimited_configured,
+        )
 
     if expires_utc is None:
         return AccessStatus(
@@ -153,6 +241,7 @@ def get_access_status(request: Request, now_utc: datetime | None = None) -> Acce
             expired=False,
             is_admin=is_admin,
             is_unlimited=is_unlimited,
+            is_invite=is_invite,
             expires_at=None,
             remaining_seconds=None,
             message=message,
@@ -160,16 +249,16 @@ def get_access_status(request: Request, now_utc: datetime | None = None) -> Acce
             unlimited_configured=unlimited_configured,
         )
 
-    now = now_utc or datetime.now(timezone.utc)
     delta_sec = int((expires_utc - now).total_seconds())
     raw_expired = delta_sec <= 0
     remaining = max(0, delta_sec)
 
     return AccessStatus(
         enabled=True,
-        expired=raw_expired and not is_admin and not is_unlimited,
+        expired=raw_expired and not is_admin and not is_unlimited and not is_invite,
         is_admin=is_admin,
         is_unlimited=is_unlimited,
+        is_invite=is_invite,
         expires_at=expires_utc,
         remaining_seconds=remaining,
         message=message,

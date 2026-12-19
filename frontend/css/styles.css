@@ -73,6 +73,31 @@ html, body {
   color: #bbf7d0;
 }
 
+.access-action-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 5px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.access-action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.access-action-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.access-action-btn.hidden {
+  display: none;
+}
+
 .access-logout-link {
   color: inherit;
   text-decoration: underline;

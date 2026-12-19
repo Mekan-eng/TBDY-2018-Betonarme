@@ -37,6 +37,7 @@ const btnViewDrawing = document.getElementById("btn-view-drawing");
 const btnViewCalc = document.getElementById("btn-view-calc");
 const accessBannerEl = document.getElementById("access-banner");
 const accessBannerTextEl = document.getElementById("access-banner-text");
+const btnCreateInvite = document.getElementById("btn-create-invite");
 const accessAdminLogoutEl = document.getElementById("access-admin-logout");
 
 const viewer = new SvgViewer(
@@ -88,17 +89,20 @@ async function fetchAccessStatus() {
     if (data.is_admin) {
       accessBannerEl.classList.add("access-admin");
       accessBannerEl.classList.remove("access-warning");
+      if (btnCreateInvite) btnCreateInvite.classList.remove("hidden");
       if (accessAdminLogoutEl) accessAdminLogoutEl.classList.remove("hidden");
       if (data.enabled && data.expires_at_display) {
         const stateText = data.remaining_seconds === 0
-          ? `Öğrenci erişimi sona erdi (${data.expires_at_display})`
-          : `Öğrenci erişimi bitiş: ${data.expires_at_display}`;
+          ? "Ana link kilitli (sadece davet/süresiz kodlar açık)"
+          : `Genel erişim bitiş: ${data.expires_at_display}`;
         accessBannerTextEl.textContent = `Yönetici Modu Aktif — ${stateText}`;
       } else {
         accessBannerTextEl.textContent = "Yönetici Modu Aktif";
       }
       return;
     }
+
+    if (btnCreateInvite) btnCreateInvite.classList.add("hidden");
 
     if (data.is_unlimited) {
       accessBannerEl.classList.add("access-admin");
@@ -391,6 +395,45 @@ function setMobileView(view) {
 if (btnMobileDrawing) btnMobileDrawing.addEventListener("click", () => setMobileView("drawing"));
 if (btnMobileCalc) btnMobileCalc.addEventListener("click", () => setMobileView("calc"));
 if (btnMobileInputs) btnMobileInputs.addEventListener("click", () => setMobileView("inputs"));
+
+if (btnCreateInvite) {
+  btnCreateInvite.addEventListener("click", async () => {
+    const prev = btnCreateInvite.textContent;
+    btnCreateInvite.disabled = true;
+    btnCreateInvite.textContent = "Üretiliyor…";
+    try {
+      const res = await fetch("/api/system/create-invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hours: 48 }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(formatApiError(err, res.status));
+      }
+      const data = await res.json();
+      let copied = false;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(data.url);
+          copied = true;
+        } catch {
+          copied = false;
+        }
+      }
+      if (copied) {
+        showToast(`2 günlük davet linki kopyalandı! (Bitiş: ${data.expires_at_display})`, 5000);
+      } else {
+        window.prompt(`2 günlük davet linki (Bitiş: ${data.expires_at_display}):`, data.url);
+      }
+    } catch (err) {
+      showToast(err.message, 4000);
+    } finally {
+      btnCreateInvite.textContent = prev;
+      btnCreateInvite.disabled = false;
+    }
+  });
+}
 
 // Başlangıç yüklemesi
 fetchAccessStatus();

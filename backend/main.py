@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Request
@@ -11,10 +12,15 @@ from fastapi.staticfiles import StaticFiles
 
 from backend.access_control import (
     ADMIN_COOKIE_NAME,
+    INVITE_COOKIE_NAME,
+    TR_TZ,
     UNLIMITED_COOKIE_NAME,
+    create_invite_token,
     get_access_status,
+    is_admin_request,
     render_expired_html,
     verify_admin_key,
+    verify_invite_token,
     verify_unlimited_key,
 )
 from backend.routers.export import router as export_router
@@ -77,6 +83,23 @@ async def access_expiration_middleware(request: Request, call_next):
         _set_auth_cookie(resp, UNLIMITED_COOKIE_NAME, query_access_key, request, days=365)
         return resp
 
+    query_invite = request.query_params.get("invite")
+    if request.method == "GET" and path == "/" and query_invite:
+        invite_exp = verify_invite_token(query_invite)
+        if invite_exp is not None:
+            remaining = max(60, int((invite_exp - datetime.now(timezone.utc)).total_seconds()))
+            is_https = request.url.scheme == "https" or request.headers.get("x-forwarded-proto") == "https"
+            resp = RedirectResponse(url="/", status_code=302)
+            resp.set_cookie(
+                key=INVITE_COOKIE_NAME,
+                value=query_invite.strip(),
+                max_age=remaining,
+                httponly=True,
+                samesite="lax",
+                secure=is_https,
+            )
+            return resp
+
     if path in _ACCESS_EXEMPT_PATHS or path.startswith("/static/"):
         return await call_next(request)
 
@@ -137,6 +160,33 @@ def access_logout_page() -> RedirectResponse:
     resp = RedirectResponse(url="/", status_code=302)
     resp.delete_cookie(UNLIMITED_COOKIE_NAME)
     return resp
+
+
+@app.post("/api/system/create-invite", tags=["Sistem"])
+def create_invite(request: Request, payload: dict = Body(default_factory=dict)) -> dict:
+    """Yalnızca yönetici tarafından kullanılabilen, süreli imzalı davet linki üreticisi."""
+    if not is_admin_request(request):
+        raise HTTPException(status_code=403, detail="Bu işlem için yönetici yetkisi gereklidir.")
+    raw_hours = payload.get("hours", 48)
+    try:
+        hours = float(raw_hours)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="Geçersiz saat değeri.") from exc
+    if not (1 <= hours <= 720):
+        raise HTTPException(status_code=422, detail="Süre 1 ile 720 saat (30 gün) arasında olmalıdır.")
+
+    token, exp_dt = create_invite_token(hours=hours)
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    base = f"{proto}://{host}".rstrip("/")
+    exp_tr = exp_dt.astimezone(TR_TZ)
+    return {
+        "token": token,
+        "url": f"{base}/?invite={token}",
+        "hours": hours,
+        "expires_at": exp_tr.isoformat(),
+        "expires_at_display": exp_tr.strftime("%d.%m.%Y %H:%M"),
+    }
 
 
 @app.post("/api/system/admin-login", tags=["Sistem"])
