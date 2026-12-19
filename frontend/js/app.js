@@ -37,8 +37,24 @@ const btnViewDrawing = document.getElementById("btn-view-drawing");
 const btnViewCalc = document.getElementById("btn-view-calc");
 const accessBannerEl = document.getElementById("access-banner");
 const accessBannerTextEl = document.getElementById("access-banner-text");
+const btnOpenAdminPanel = document.getElementById("btn-open-admin-panel");
 const btnCreateInvite = document.getElementById("btn-create-invite");
 const accessAdminLogoutEl = document.getElementById("access-admin-logout");
+
+const adminModalEl = document.getElementById("admin-panel-modal");
+const btnCloseAdminPanel = document.getElementById("btn-close-admin-panel");
+const adminInviteHoursEl = document.getElementById("admin-invite-hours");
+const btnPanelCreateInvite = document.getElementById("btn-panel-create-invite");
+const adminInviteOutputWrapEl = document.getElementById("admin-invite-output-wrap");
+const adminInviteOutputEl = document.getElementById("admin-invite-output");
+const btnCopyInviteOutput = document.getElementById("btn-copy-invite-output");
+const adminInviteMetaEl = document.getElementById("admin-invite-meta");
+const adminAddUserFormEl = document.getElementById("admin-add-user-form");
+const adminNewLabelEl = document.getElementById("admin-new-label");
+const adminNewKeyEl = document.getElementById("admin-new-key");
+const adminUnlimitedListEl = document.getElementById("admin-unlimited-list");
+const adminEnvOutputEl = document.getElementById("admin-env-output");
+const btnCopyEnvValue = document.getElementById("btn-copy-env-value");
 
 const viewer = new SvgViewer(
   document.getElementById("svg-viewport"),
@@ -89,6 +105,7 @@ async function fetchAccessStatus() {
     if (data.is_admin) {
       accessBannerEl.classList.add("access-admin");
       accessBannerEl.classList.remove("access-warning");
+      if (btnOpenAdminPanel) btnOpenAdminPanel.classList.remove("hidden");
       if (btnCreateInvite) btnCreateInvite.classList.remove("hidden");
       if (accessAdminLogoutEl) accessAdminLogoutEl.classList.remove("hidden");
       if (data.enabled && data.expires_at_display) {
@@ -102,6 +119,7 @@ async function fetchAccessStatus() {
       return;
     }
 
+    if (btnOpenAdminPanel) btnOpenAdminPanel.classList.add("hidden");
     if (btnCreateInvite) btnCreateInvite.classList.add("hidden");
 
     if (data.is_unlimited) {
@@ -396,36 +414,210 @@ if (btnMobileDrawing) btnMobileDrawing.addEventListener("click", () => setMobile
 if (btnMobileCalc) btnMobileCalc.addEventListener("click", () => setMobileView("calc"));
 if (btnMobileInputs) btnMobileInputs.addEventListener("click", () => setMobileView("inputs"));
 
-if (btnCreateInvite) {
-  btnCreateInvite.addEventListener("click", async () => {
-    const prev = btnCreateInvite.textContent;
-    btnCreateInvite.disabled = true;
-    btnCreateInvite.textContent = "Üretiliyor…";
+async function copyTextToClipboard(text, successMsg) {
+  if (!text) return false;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
     try {
-      const res = await fetch("/api/system/create-invite", {
+      await navigator.clipboard.writeText(text);
+      if (successMsg) showToast(successMsg, 3600);
+      return true;
+    } catch {
+      // Yedek yöntem
+    }
+  }
+  window.prompt("Kopyalamak için Ctrl+C yapın:", text);
+  return false;
+}
+
+async function generateInviteLink(hours) {
+  const res = await fetch("/api/system/create-invite", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hours }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(formatApiError(err, res.status));
+  }
+  return res.json();
+}
+
+function renderUnlimitedList(entries, envValue) {
+  if (adminEnvOutputEl) {
+    adminEnvOutputEl.value = envValue || "";
+  }
+  if (!adminUnlimitedListEl) return;
+  adminUnlimitedListEl.innerHTML = "";
+  if (!entries || entries.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "admin-member-empty";
+    empty.textContent = "Henüz süresiz erişim tanımlı kişi yok. Yukarıdan yeni kişi ekleyebilirsiniz.";
+    adminUnlimitedListEl.appendChild(empty);
+    return;
+  }
+  entries.forEach((entry) => {
+    const row = document.createElement("div");
+    row.className = "admin-member-row";
+
+    const info = document.createElement("div");
+    info.className = "admin-member-info";
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "admin-member-name";
+    nameEl.textContent = entry.label;
+
+    const codeEl = document.createElement("span");
+    codeEl.className = "admin-member-code";
+    codeEl.textContent = `Kod: ${entry.key}`;
+
+    info.appendChild(nameEl);
+    info.appendChild(codeEl);
+
+    const actions = document.createElement("div");
+    actions.className = "admin-member-actions";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "btn-ghost";
+    copyBtn.textContent = "Linki Kopyala";
+    copyBtn.addEventListener("click", () => {
+      copyTextToClipboard(entry.url, `${entry.label} için süresiz link kopyalandı!`);
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn-danger-ghost";
+    delBtn.textContent = "Çıkar";
+    delBtn.addEventListener("click", async () => {
+      delBtn.disabled = true;
+      try {
+        const res = await fetch(`/api/system/admin/unlimited/${encodeURIComponent(entry.key)}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(formatApiError(err, res.status));
+        }
+        const data = await res.json();
+        renderUnlimitedList(data.entries, data.env_value);
+        showToast(`${entry.label} süresiz listeden çıkarıldı.`);
+      } catch (err) {
+        showToast(err.message, 4000);
+        delBtn.disabled = false;
+      }
+    });
+
+    actions.appendChild(copyBtn);
+    actions.appendChild(delBtn);
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    adminUnlimitedListEl.appendChild(row);
+  });
+}
+
+async function loadUnlimitedList() {
+  try {
+    const res = await fetch("/api/system/admin/unlimited");
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(formatApiError(err, res.status));
+    }
+    const data = await res.json();
+    renderUnlimitedList(data.entries, data.env_value);
+  } catch (err) {
+    showToast(err.message, 4000);
+  }
+}
+
+if (btnOpenAdminPanel && adminModalEl) {
+  btnOpenAdminPanel.addEventListener("click", () => {
+    adminModalEl.classList.remove("hidden");
+    loadUnlimitedList();
+  });
+}
+
+if (btnCloseAdminPanel && adminModalEl) {
+  btnCloseAdminPanel.addEventListener("click", () => adminModalEl.classList.add("hidden"));
+  adminModalEl.addEventListener("click", (e) => {
+    if (e.target === adminModalEl) adminModalEl.classList.add("hidden");
+  });
+}
+
+if (btnPanelCreateInvite) {
+  btnPanelCreateInvite.addEventListener("click", async () => {
+    const hours = Number(adminInviteHoursEl ? adminInviteHoursEl.value : 48) || 48;
+    const prev = btnPanelCreateInvite.textContent;
+    btnPanelCreateInvite.disabled = true;
+    btnPanelCreateInvite.textContent = "Üretiliyor…";
+    try {
+      const data = await generateInviteLink(hours);
+      if (adminInviteOutputEl) adminInviteOutputEl.value = data.url;
+      if (adminInviteOutputWrapEl) adminInviteOutputWrapEl.classList.remove("hidden");
+      if (adminInviteMetaEl) {
+        adminInviteMetaEl.textContent = `Geçerlilik bitişi: ${data.expires_at_display} (TSİ)`;
+      }
+      await copyTextToClipboard(data.url, `Davet linki kopyalandı! (Bitiş: ${data.expires_at_display})`);
+    } catch (err) {
+      showToast(err.message, 4000);
+    } finally {
+      btnPanelCreateInvite.textContent = prev;
+      btnPanelCreateInvite.disabled = false;
+    }
+  });
+}
+
+if (btnCopyInviteOutput && adminInviteOutputEl) {
+  btnCopyInviteOutput.addEventListener("click", () => {
+    copyTextToClipboard(adminInviteOutputEl.value, "Davet linki kopyalandı!");
+  });
+}
+
+if (btnCopyEnvValue && adminEnvOutputEl) {
+  btnCopyEnvValue.addEventListener("click", () => {
+    if (!adminEnvOutputEl.value) {
+      showToast("Liste boş — Render'daki UNLIMITED_ACCESS_KEYS alanını boş bırakabilirsiniz.");
+      return;
+    }
+    copyTextToClipboard(adminEnvOutputEl.value, "UNLIMITED_ACCESS_KEYS satırı kopyalandı!");
+  });
+}
+
+if (adminAddUserFormEl) {
+  adminAddUserFormEl.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const label = adminNewLabelEl ? adminNewLabelEl.value.trim() : "";
+    const key = adminNewKeyEl ? adminNewKeyEl.value.trim() : "";
+    if (!label && !key) return;
+    try {
+      const res = await fetch("/api/system/admin/unlimited", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hours: 48 }),
+        body: JSON.stringify({ label, key }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(formatApiError(err, res.status));
       }
       const data = await res.json();
-      let copied = false;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        try {
-          await navigator.clipboard.writeText(data.url);
-          copied = true;
-        } catch {
-          copied = false;
-        }
-      }
-      if (copied) {
-        showToast(`2 günlük davet linki kopyalandı! (Bitiş: ${data.expires_at_display})`, 5000);
-      } else {
-        window.prompt(`2 günlük davet linki (Bitiş: ${data.expires_at_display}):`, data.url);
-      }
+      renderUnlimitedList(data.entries, data.env_value);
+      if (adminNewLabelEl) adminNewLabelEl.value = "";
+      if (adminNewKeyEl) adminNewKeyEl.value = "";
+      await copyTextToClipboard(data.added.url, `${data.added.label} eklendi ve kişisel linki kopyalandı!`);
+    } catch (err) {
+      showToast(err.message, 4000);
+    }
+  });
+}
+
+if (btnCreateInvite) {
+  btnCreateInvite.addEventListener("click", async () => {
+    const prev = btnCreateInvite.textContent;
+    btnCreateInvite.disabled = true;
+    btnCreateInvite.textContent = "Üretiliyor…";
+    try {
+      const data = await generateInviteLink(48);
+      await copyTextToClipboard(data.url, `2 günlük davet linki kopyalandı! (Bitiş: ${data.expires_at_display})`);
     } catch (err) {
       showToast(err.message, 4000);
     } finally {

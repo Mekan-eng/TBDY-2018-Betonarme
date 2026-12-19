@@ -15,9 +15,13 @@ from backend.access_control import (
     INVITE_COOKIE_NAME,
     TR_TZ,
     UNLIMITED_COOKIE_NAME,
+    add_unlimited_entry,
     create_invite_token,
+    format_unlimited_env_string,
     get_access_status,
+    get_unlimited_entries,
     is_admin_request,
+    remove_unlimited_entry,
     render_expired_html,
     verify_admin_key,
     verify_invite_token,
@@ -162,6 +166,12 @@ def access_logout_page() -> RedirectResponse:
     return resp
 
 
+def _get_public_base_url(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}".rstrip("/")
+
+
 @app.post("/api/system/create-invite", tags=["Sistem"])
 def create_invite(request: Request, payload: dict = Body(default_factory=dict)) -> dict:
     """Yalnızca yönetici tarafından kullanılabilen, süreli imzalı davet linki üreticisi."""
@@ -176,9 +186,7 @@ def create_invite(request: Request, payload: dict = Body(default_factory=dict)) 
         raise HTTPException(status_code=422, detail="Süre 1 ile 720 saat (30 gün) arasında olmalıdır.")
 
     token, exp_dt = create_invite_token(hours=hours)
-    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
-    base = f"{proto}://{host}".rstrip("/")
+    base = _get_public_base_url(request)
     exp_tr = exp_dt.astimezone(TR_TZ)
     return {
         "token": token,
@@ -186,6 +194,70 @@ def create_invite(request: Request, payload: dict = Body(default_factory=dict)) 
         "hours": hours,
         "expires_at": exp_tr.isoformat(),
         "expires_at_display": exp_tr.strftime("%d.%m.%Y %H:%M"),
+    }
+
+
+def _decorate_entries(entries: list[dict[str, str]], base_url: str) -> list[dict[str, str]]:
+    return [
+        {
+            "label": e["label"],
+            "key": e["key"],
+            "url": f"{base_url}/?access_key={e['key']}",
+        }
+        for e in entries
+    ]
+
+
+@app.get("/api/system/admin/unlimited", tags=["Sistem"])
+def list_unlimited_users(request: Request) -> dict:
+    """Yönetici paneli için aktif süresiz erişim listesini döndürür."""
+    if not is_admin_request(request):
+        raise HTTPException(status_code=403, detail="Bu işlem için yönetici yetkisi gereklidir.")
+    entries = get_unlimited_entries()
+    base = _get_public_base_url(request)
+    return {
+        "entries": _decorate_entries(entries, base),
+        "env_value": format_unlimited_env_string(entries),
+        "base_url": base,
+    }
+
+
+@app.post("/api/system/admin/unlimited", tags=["Sistem"])
+def add_unlimited_user(request: Request, payload: dict = Body(default_factory=dict)) -> dict:
+    """Yönetici panelinden yeni süresiz öğrenci ekler (anında aktif olur)."""
+    if not is_admin_request(request):
+        raise HTTPException(status_code=403, detail="Bu işlem için yönetici yetkisi gereklidir.")
+    label = str(payload.get("label", "")).strip()
+    key = str(payload.get("key", "")).strip() or None
+    if not label and not key:
+        raise HTTPException(status_code=422, detail="En azından bir isim veya erişim kodu girmelisiniz.")
+    try:
+        added, entries, env_value = add_unlimited_entry(label=label, key=key)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    base = _get_public_base_url(request)
+    return {
+        "added": {**added, "url": f"{base}/?access_key={added['key']}"},
+        "entries": _decorate_entries(entries, base),
+        "env_value": env_value,
+        "base_url": base,
+    }
+
+
+@app.delete("/api/system/admin/unlimited/{key}", tags=["Sistem"])
+def delete_unlimited_user(request: Request, key: str) -> dict:
+    """Yönetici panelinden bir öğrencinin süresiz erişimini anında kaldırır."""
+    if not is_admin_request(request):
+        raise HTTPException(status_code=403, detail="Bu işlem için yönetici yetkisi gereklidir.")
+    removed, entries, env_value = remove_unlimited_entry(key)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Belirtilen erişim kodu bulunamadı.")
+    base = _get_public_base_url(request)
+    return {
+        "removed": True,
+        "entries": _decorate_entries(entries, base),
+        "env_value": env_value,
+        "base_url": base,
     }
 
 

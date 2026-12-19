@@ -19,6 +19,8 @@ import hashlib
 import hmac
 import html
 import os
+import re
+import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -31,6 +33,10 @@ UNLIMITED_COOKIE_NAME = "tbdy_access_key"
 INVITE_COOKIE_NAME = "tbdy_invite_token"
 DEFAULT_EXPIRED_MESSAGE = "Bu uygulamanın paylaşım / kullanım süresi dolmuştur."
 _LOCKED_SENTINELS = {"locked", "kapali", "kapalı", "0", "closed"}
+
+_TR_ASCII_MAP = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
+_runtime_unlimited_entries: list[dict[str, str]] | None = None
+_last_env_unlimited_raw: str | None = None
 
 
 @dataclass(frozen=True)
@@ -95,12 +101,93 @@ def get_admin_key() -> str:
     return os.environ.get("ADMIN_ACCESS_KEY", "").strip()
 
 
-def get_unlimited_keys() -> list[str]:
-    raw = os.environ.get("UNLIMITED_ACCESS_KEYS", "")
+def _parse_unlimited_raw(raw: str) -> list[dict[str, str]]:
+    """'Ahmet:ahmet2026, ayse2026' biçimindeki listeyi [{label, key}] listesine çevirir."""
     if not raw.strip():
         return []
     parts = raw.replace("\n", ",").replace(";", ",").split(",")
-    return [p.strip() for p in parts if p.strip()]
+    entries: list[dict[str, str]] = []
+    seen_keys: set[str] = set()
+    for part in parts:
+        item = part.strip()
+        if not item:
+            continue
+        if ":" in item:
+            label_part, key_part = item.split(":", 1)
+            label = label_part.strip()
+            key = key_part.strip()
+        else:
+            label = item
+            key = item
+        if not key or key in seen_keys:
+            continue
+        seen_keys.add(key)
+        entries.append({"label": label or key, "key": key})
+    return entries
+
+
+def format_unlimited_env_string(entries: list[dict[str, str]]) -> str:
+    """Kişi listesini Render UNLIMITED_ACCESS_KEYS formatına çevirir."""
+    chunks: list[str] = []
+    for entry in entries:
+        label = entry["label"].strip()
+        key = entry["key"].strip()
+        if label and label != key:
+            chunks.append(f"{label}:{key}")
+        else:
+            chunks.append(key)
+    return ",".join(chunks)
+
+
+def get_unlimited_entries() -> list[dict[str, str]]:
+    """Aktif süresiz erişim listesini döndürür; ortam değişkeni değiştiyse otomatik senkronlar."""
+    global _runtime_unlimited_entries, _last_env_unlimited_raw
+    raw = os.environ.get("UNLIMITED_ACCESS_KEYS", "")
+    if _runtime_unlimited_entries is None or raw != _last_env_unlimited_raw:
+        _last_env_unlimited_raw = raw
+        _runtime_unlimited_entries = _parse_unlimited_raw(raw)
+    return [dict(item) for item in _runtime_unlimited_entries]
+
+
+def get_unlimited_keys() -> list[str]:
+    return [entry["key"] for entry in get_unlimited_entries()]
+
+
+def _slugify_key(label: str) -> str:
+    ascii_text = label.translate(_TR_ASCII_MAP).lower()
+    slug = re.sub(r"[^a-z0-9]+", "", ascii_text)[:12]
+    suffix = secrets.token_hex(2)
+    return f"{slug or 'ogrenci'}{suffix}"
+
+
+def add_unlimited_entry(label: str, key: str | None = None) -> tuple[dict[str, str], list[dict[str, str]], str]:
+    """Çalışan sunucuda anında yeni süresiz öğrenci ekler ve Render env değerini döndürür."""
+    global _runtime_unlimited_entries
+    entries = get_unlimited_entries()
+    clean_label = re.sub(r"[,;:\r\n]+", " ", (label or "").strip()).strip()
+    raw_key = (key or "").strip()
+    if not raw_key:
+        raw_key = _slugify_key(clean_label)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{3,40}", raw_key):
+        raise ValueError("Erişim kodu 3-40 karakter olmalı ve yalnızca harf, rakam, '-' veya '_' içermelidir.")
+    if any(e["key"] == raw_key for e in entries):
+        raise ValueError("Bu erişim kodu zaten listede var.")
+
+    new_entry = {"label": clean_label or raw_key, "key": raw_key}
+    entries.append(new_entry)
+    _runtime_unlimited_entries = entries
+    return new_entry, [dict(e) for e in entries], format_unlimited_env_string(entries)
+
+
+def remove_unlimited_entry(key: str) -> tuple[bool, list[dict[str, str]], str]:
+    """Çalışan sunucudan bir öğrencinin süresiz kodunu anında kaldırır."""
+    global _runtime_unlimited_entries
+    target = (key or "").strip()
+    entries = get_unlimited_entries()
+    next_entries = [e for e in entries if e["key"] != target]
+    removed = len(next_entries) != len(entries)
+    _runtime_unlimited_entries = next_entries
+    return removed, [dict(e) for e in next_entries], format_unlimited_env_string(next_entries)
 
 
 def verify_admin_key(candidate: str | None) -> bool:
